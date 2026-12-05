@@ -324,12 +324,16 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
     const repos = c.get('repos')
     const start = Number(form.get('start'))
     const eventType = await repos.eventTypes.byId(poll.eventTypeId)
-    const people = await peopleOf(c, poll)
     if (!eventType || !poll.options.includes(start)) return c.html(await renderPoll(c, poll, 'Pick one of the times.'), 400)
+    if (!(await repos.polls.claimBooking(poll.id, ports.clock.now()))) return c.html(await renderPoll(c, poll, 'This poll is already booked or closed. Reload the page.'), 409)
+    // Read after the claim: from here on no answer is accepted, so nobody is told "saved" and then left out.
+    const people = await peopleOf(c, poll)
     // The first person to answer stands in wherever a booking names one guest.
     const lead = people.find((p) => p.answeredAt !== null)
-    if (!lead) return c.html(await renderPoll(c, poll, 'Nobody has answered yet.'), 400)
-    if (!(await repos.polls.claimBooking(poll.id, ports.clock.now()))) return c.html(await renderPoll(c, poll, 'This poll is already booked or closed. Reload the page.'), 409)
+    if (!lead) {
+      await repos.polls.finishBooking(poll.id, null)
+      return c.html(await renderPoll(c, poll, 'Nobody has answered yet.'), 400)
+    }
 
     const others = people.length - 1
     let bookingId: string | null = null
@@ -363,7 +367,7 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
     if (!bookingId) {
       const why =
         reason === 'slot_taken' || reason === 'outside_availability'
-          ? 'That time is no longer free: something on your calendar or in your availability blocks it. Remove it there, or pick another time.'
+          ? `That time cannot be booked now. Either something is on your calendar or outside your hours then, or "${eventType.title}" has a minimum notice or daily limit that rules it out. Change that, or pick another time.`
           : 'The meeting could not be booked. Please try again.'
       return c.html(await renderPoll(c, { ...poll, status: 'open' }, why), 409)
     }

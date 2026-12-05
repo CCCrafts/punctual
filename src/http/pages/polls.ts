@@ -266,12 +266,12 @@ ${
     ? ''
     : `<form method="post" action="/dashboard/polls/${poll.id}/people" class="pu-card" style="margin-top:1.25rem">${csrfField(d.csrf)}
   <h2 style="margin-top:0">People</h2>
-  <div class="pu-docs-table-wrap"><table class="pu-dash-table"><thead><tr><th>Who</th><th>How important</th>${poll.options.map((t) => `<th>${escapeHtml(shortDay(t, tz))}<br>${escapeHtml(clock(t, tz))}</th>`).join('')}</tr></thead><tbody>
+  <div class="pu-docs-table-wrap"><table class="pu-dash-table"><thead><tr><th>Who</th><th>How important</th>${poll.options.map((t) => `<th style="white-space:nowrap;padding:0 .6rem">${escapeHtml(shortDay(t, tz))}<br>${escapeHtml(clock(t, tz))}</th>`).join('')}</tr></thead><tbody>
   ${participants
     .map(
       (p) => `<tr><td><strong>${name(p)}</strong><br><span class="pu-muted">${escapeHtml(p.email)}${p.listed ? '' : ' · not on your list'}</span>${p.note ? `<br>${escapeHtml(p.note)}` : ''}</td>
-  <td><select name="tier_${escapeHtml(p.email)}" aria-label="How important ${name(p)} is" style="min-width:7rem">${(['required', 'normal', 'optional'] as const).map((t) => `<option value="${t}"${p.tier === t ? ' selected' : ''}>${{ required: 'Must attend', normal: 'Normal', optional: 'Optional' }[t]}</option>`).join('')}</select></td>
-  ${poll.options.map((t) => `<td>${p.answeredAt === null ? '<span class="pu-muted">…</span>' : (mark[p.answers[String(t)]!] ?? '–')}</td>`).join('')}</tr>`,
+  <td><select name="tier_${escapeHtml(p.email)}" aria-label="How important ${name(p)} is" style="width:9.5rem">${(['required', 'normal', 'optional'] as const).map((t) => `<option value="${t}"${p.tier === t ? ' selected' : ''}>${{ required: 'Must attend', normal: 'Normal', optional: 'Optional' }[t]}</option>`).join('')}</select></td>
+  ${poll.options.map((t) => `<td style="text-align:center;white-space:nowrap">${p.answeredAt === null ? '<span class="pu-muted">…</span>' : (mark[p.answers[String(t)]!] ?? '–')}</td>`).join('')}</tr>`,
     )
     .join('')}</tbody></table></div>
   <p><button class="pu-btn pu-btn-ghost" type="submit">Save importance</button> <span class="pu-muted" style="font-size:.8125rem">Only you see this.</span></p></form>`

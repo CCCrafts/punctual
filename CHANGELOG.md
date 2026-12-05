@@ -8,6 +8,12 @@ still change interfaces.
 
 ### Added
 
+- **Meeting polls.** Offer several of your free times with one link. Guests
+  mark each time yes, if needed or no, confirm their email with a six-digit
+  code and need no account. You see the answers, privately mark who must
+  attend, and book one time: everyone gets an invitation, nobody sees the
+  other guests' addresses. The offered times are held until you book or close
+  the poll. Migration 0018.
 - **Traffic on the Admin page.** With `CLOUDFLARE_ZONE_ID` and a token
   that can read zone analytics, admins see Cloudflare's own view of the
   last fourteen days — requests per day, top paths, countries, user agents,
