@@ -12,6 +12,8 @@
 import { escapeHtml } from './booking.js'
 
 export const MAX_STORY_LINES = 6
+/** Everyone fits on the two walls up to here; beyond it the guest who is looking is kept. */
+export const MAX_SCENE_FACES = 24
 const BEAT = 4 // seconds a line stays on screen
 
 export interface SceneFace {
@@ -27,7 +29,9 @@ export function storyLines(story: string, name: string): string[] {
     .map((l) => l.trim())
     .filter(Boolean)
     .slice(0, MAX_STORY_LINES)
-    .map((l) => (first ? l.replaceAll('{name}', first) : l.replace(/,?\s*\{name\}/g, '')))
+    .map((l) => (first ? l.replaceAll('{name}', first) : l.replace(/^\{name\}[,:!]?\s*/, '').replace(/,?\s*\{name\}/g, '')))
+    .map((l) => l.charAt(0).toUpperCase() + l.slice(1))
+    .filter(Boolean)
 }
 
 // --- isometric drawing ------------------------------------------------------
@@ -87,7 +91,7 @@ function room(floor: string, left: string, right: string): string {
 
 /** Portraits hang in one row across both walls, all one size and in name order: the picture ranks nobody. */
 function portraits(faces: SceneFace[]): string {
-  const shown = faces.slice(0, 12)
+  const shown = faces.slice(0, MAX_SCENE_FACES)
   const onLeft = Math.ceil(shown.length / 2)
   const gap = D / (onLeft + 1)
   const r = Math.min(42, gap * U * 0.42)
