@@ -227,6 +227,8 @@ export interface HostPollData extends DashboardChrome {
   ranked: RankedOption[]
   /** When the poll is booked: the meeting's start, as it stands now. */
   bookedStart?: number
+  /** Booked once, but that meeting was cancelled since. */
+  bookingGone?: boolean
   error?: string
 }
 
@@ -234,7 +236,7 @@ const TIERS = [['required', 'Must attend'], ['normal', 'Normal'], ['optional', '
 
 /** A copy control for a value that is not on screen. Clipboard only; nothing happens without script. */
 function copyLink(value: string, label: string): string {
-  return `<button type="button" class="pu-pl-copy" data-copy="${escapeHtml(value)}" onclick="var b=this;navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='${escapeHtml(label)}'},1500)})">${escapeHtml(label)}</button>`
+  return `<button type="button" class="pu-pl-copy" data-copy="${escapeHtml(value)}" onclick="var b=this,f=function(){window.prompt('Copy this link',b.dataset.copy)};if(!navigator.clipboard){f();return}navigator.clipboard.writeText(b.dataset.copy).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='${escapeHtml(label)}'},1500)},f)">${escapeHtml(label)}</button>`
 }
 
 function initials(p: PollParticipant): string {
@@ -332,7 +334,9 @@ export function hostPollPage(d: HostPollData): string {
     : ''
 
   const booked = poll.bookingId
-    ? `<section class="pu-card pu-pl-done"><h2>Booked</h2>${
+    ? d.bookingGone
+      ? `<section class="pu-card pu-pl-done"><h2>Cancelled</h2><p>The meeting from this poll was cancelled. <a href="/dashboard/bookings/${encodeURIComponent(poll.bookingId)}">See the booking</a></p></section>`
+      : `<section class="pu-card pu-pl-done"><h2>Booked</h2>${
         d.bookedStart ? `<p><strong>${escapeHtml(dayLabel(d.bookedStart, tz))}, ${escapeHtml(clock(d.bookedStart, tz))}</strong></p>` : ''
       }<p><a href="/dashboard/bookings/${encodeURIComponent(poll.bookingId)}">Open the booking</a> to move or cancel it for everyone.</p></section>`
     : ''

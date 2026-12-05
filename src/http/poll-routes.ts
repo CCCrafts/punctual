@@ -235,7 +235,11 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
         people.map(async (p) => ({ ...p, link: `${base}/p/${poll.id}?k=${encodeURIComponent(await pollIdentityToken(ports.crypto, poll.id, p.email))}` })),
       ),
       ranked: rankOptions(poll.options, people),
-      ...(poll.bookingId ? { bookedStart: (await c.get('repos').bookings.byId(poll.bookingId))?.startUtc } : {}),
+      ...(await (async () => {
+        // Only a meeting that is still on: a cancelled one is history, not a booking.
+        const booking = poll.bookingId ? await c.get('repos').bookings.byId(poll.bookingId) : null
+        return booking?.status === 'confirmed' ? { bookedStart: booking.startUtc } : poll.bookingId ? { bookingGone: true } : {}
+      })()),
       ...(error ? { error } : {}),
     })
   }
