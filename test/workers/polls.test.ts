@@ -16,7 +16,7 @@ import { createR2BlobStorage } from '../../src/adapters/storage/r2-blob.js'
 import { localDateString } from '../../src/core/time/zone.js'
 import { createSlotService } from '../../src/engine.js'
 import { SESSION_ABSOLUTE_TTL_MS, SESSION_COOKIE_NAME, SESSION_TTL_MS } from '../../src/core/domain/auth-service.js'
-import { matchPhoto, parseInvitees, rankOptions, type PollParticipant } from '../../src/core/domain/polls.js'
+import { parseInvitees, rankOptions, type PollParticipant } from '../../src/core/domain/polls.js'
 import { createFakeEmailSender, createFakeRateLimiter, fakeConfig } from '../../src/testing/fakes.js'
 import type { EnginePorts, EmailMessage, ExternalEvent, QueueMessage, RequestScope } from '../../src/ports.js'
 
@@ -262,29 +262,8 @@ describe('one poll, one meeting', () => {
   })
 })
 
-describe('opening scene', () => {
-  it('shows a guest only themselves, until the host says otherwise', async () => {
-    const id = await createPoll(await freeStarts(2), [['invitees', 'Anna Smith, anna2@x.test\nZoltan Kiss, zoltan@x.test']])
-    expect(await (await get(`/p/${id}`)).text()).not.toContain('pu-scene')
-    const page = await (await get(`/dashboard/polls/${id}`, cookie)).text()
-    const signed = (await get(page.match(/\/p\/[^"]*\?k=anna2[^"]+/)![0])).headers.get('set-cookie')!.split(';')[0]!
-    await hostPost(`/dashboard/polls/${id}/scene`, [['story', 'Hi, {name}.\nWhen are you <free>?']])
-    const alone = await (await get(`/p/${id}`, signed)).text()
-    expect(alone).toContain('Hi, Anna.')
-    expect(alone).toContain('&lt;free&gt;')
-    expect(alone).toContain('>A</text>')
-    expect(alone).not.toContain('>Z</text>')
-    // Nobody signed in: no name, no comma left hanging.
-    expect(await (await get(`/p/${id}`)).text()).toContain('>Hi.<')
-    await hostPost(`/dashboard/polls/${id}/scene`, [['story', 'Hi'], ['show_guests', '1']])
-    const all = await (await get(`/p/${id}`)).text()
-    expect(all).toContain('>Z</text>')
-    expect(all).not.toContain('zoltan@x.test')
-  })
-})
-
 describe('poll rules', () => {
-  const p = (tier: PollParticipant['tier'], answers: PollParticipant['answers']): PollParticipant => ({ email: 'a@b.co', name: '', tier, listed: true, answers, places: [], note: '', answeredAt: 1, tz: 'UTC', avatarKey: null })
+  const p = (tier: PollParticipant['tier'], answers: PollParticipant['answers']): PollParticipant => ({ email: 'a@b.co', name: '', tier, listed: true, answers, places: [], note: '', answeredAt: 1, tz: 'UTC' })
   it('puts required people before a crowd', () => {
     const ranked = rankOptions([1, 2], [p('required', { '2': 'maybe' }), p('normal', { '1': 'yes' }), p('normal', { '1': 'yes' })])
     expect(ranked.map((r) => r.start)).toEqual([2, 1])
@@ -299,12 +278,5 @@ describe('poll rules', () => {
       ],
       bad: ['nobody'],
     })
-  })
-  it('finds whose photo it is, and refuses to guess', () => {
-    const people = [{ ...p('normal', {}), name: 'Anna Smith', email: 'anna@x.co' }, { ...p('normal', {}), name: 'Anna Jones', email: 'aj@x.co' }]
-    expect(matchPhoto('anna-smith.JPG', people)?.email).toBe('anna@x.co')
-    expect(matchPhoto('aj@x.co.png', people)?.email).toBe('aj@x.co')
-    expect(matchPhoto('jones.png', people)?.email).toBe('aj@x.co')
-    expect(matchPhoto('IMG_0012.png', people)).toBeNull()
   })
 })

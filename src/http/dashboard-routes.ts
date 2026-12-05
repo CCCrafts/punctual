@@ -2637,7 +2637,7 @@ export function buildDashboardRoutes(ports: EnginePorts, slots: SlotService): Ap
    * and those of their teams; an admin may widen to the whole instance.
    * Bookings come from D1; views from the insights port when it can read.
    */
-  mountPollDashboard(app, { ports, slots, requireSession, csrfOk, csrfRejected, advanceBookmark, notFound, storeUploadedImage })
+  mountPollDashboard(app, { ports, slots, requireSession, csrfOk, csrfRejected, advanceBookmark, notFound })
 
   app.get('/dashboard/insights', requireSession, async (c) => {
     const repos = c.get('repos')

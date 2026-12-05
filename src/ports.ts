@@ -549,7 +549,6 @@ export interface PollRepository {
   /** Records the booking, or reopens the poll when there is none. */
   finishBooking(pollId: string, bookingId: string | null): Promise<void>
   close(pollId: string): Promise<boolean>
-  setScene(pollId: string, scene: { story: string; showGuests: boolean }, photos: Array<{ email: string; avatarKey: string }>): Promise<void>
 }
 
 export interface IdempotencyRepository {
