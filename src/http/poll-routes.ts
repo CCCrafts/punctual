@@ -223,7 +223,8 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
   async function newPollData(c: Ctx, get: (k: string) => string | undefined): Promise<NewPollData> {
     const user = c.get('user')
     const now = ports.clock.now()
-    const date = (v: string | undefined, fallback: number) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : localDateString(fallback, user.tz))
+    // A real calendar day only: 2026-02-30 parses, then breaks the day arithmetic.
+    const date = (v: string | undefined, fallback: number) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v) ? v : localDateString(fallback, user.tz))
     const eventTypes = (await c.get('repos').eventTypes.listForUser(user.id)).filter((e) => e.active && e.ownerUserId === user.id)
     const eventType = eventTypes.find((e) => e.id === get('et'))
     const from = date(get('from'), now + 7 * DAY_MS)
@@ -366,7 +367,8 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
     const poll = await ownPoll(c)
     if (!poll) return notFound(c)
     const repos = c.get('repos')
-    if (await repos.polls.close(poll.id)) await repos.slotLocks.releaseHold(pollHoldId(poll.id))
+    // Released on every attempt, so a close that died halfway is finished by the next click.
+    if ((await repos.polls.close(poll.id)) || poll.status === 'closed') await repos.slotLocks.releaseHold(pollHoldId(poll.id))
     await advanceBookmark(c)
     return c.redirect(`/dashboard/polls/${poll.id}`, 302)
   })
@@ -422,8 +424,9 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
       await advanceBookmark(c)
     }
     if (!bookingId) {
-      const why =
-        reason === 'slot_taken' || reason === 'outside_availability'
+      const why = !eventType.active
+        ? `"${eventType.title}" is hidden from your booking page, and a hidden meeting type takes no bookings. Make it visible again, then book.`
+        : reason === 'slot_taken' || reason === 'outside_availability'
           ? `That time cannot be booked now. Either something is on your calendar or outside your hours then, or "${eventType.title}" has a minimum notice or daily limit that rules it out. Change that, or pick another time.`
           : 'The meeting could not be booked. Please try again.'
       return c.html(await renderPoll(c, { ...poll, status: 'open' }, why), 409)

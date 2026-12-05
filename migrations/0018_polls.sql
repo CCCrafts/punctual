@@ -38,9 +38,9 @@ CREATE TABLE IF NOT EXISTS poll_participants (
 -- A booking with many guests (a poll's outcome). NULL for every other one.
 ALTER TABLE bookings ADD COLUMN group_json TEXT;
 ALTER TABLE bookings ADD COLUMN poll_id TEXT;
--- One poll, one meeting. Whatever two requests believe, the second insert
--- fails here. A rescheduled meeting's replacement is exempt: it is written
--- while the original is still confirmed.
+-- One poll, one meeting, ever. Whatever two requests believe, the second
+-- insert fails here, even after the first was moved or cancelled. A moved
+-- meeting's replacement is exempt: it carries the poll on as a reschedule.
 CREATE UNIQUE INDEX IF NOT EXISTS bookings_poll_outcome_idx ON bookings (poll_id)
-  WHERE poll_id IS NOT NULL AND reschedule_of IS NULL AND status = 'confirmed';
+  WHERE poll_id IS NOT NULL AND reschedule_of IS NULL;
 CREATE INDEX IF NOT EXISTS bookings_poll_idx ON bookings (poll_id);

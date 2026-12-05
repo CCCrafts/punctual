@@ -244,6 +244,13 @@ describe('one poll, one meeting', () => {
     expect((await hostPost(`/dashboard/polls/${id}/book`, [['start', String(starts[1])]])).status).toBe(409)
     expect(await db.prepare("SELECT COUNT(*) AS n FROM bookings WHERE poll_id = ? AND status = 'confirmed'").bind(id).first('n')).toBe(1)
     expect(await db.prepare('SELECT status FROM polls WHERE id = ?').bind(id).first('status')).toBe('booked')
+    // Even with the meeting cancelled, the poll's one outcome stays its only one.
+    await db.prepare("UPDATE bookings SET status = 'cancelled' WHERE poll_id = ?").bind(id).run()
+    await db.prepare("UPDATE polls SET status = 'open', booking_id = NULL WHERE id = ?").bind(id).run()
+    await db.prepare('DELETE FROM idempotency_keys').run()
+    expect((await hostPost(`/dashboard/polls/${id}/book`, [['start', String(starts[1])]])).status).toBe(409)
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM bookings WHERE poll_id = ?').bind(id).first('n')).toBe(1)
+    expect((await get(`/dashboard/polls/new?et=${ET}&from=2026-02-30&to=2026-03-05`, cookie)).status).toBe(200)
   })
 
   it('a double-clicked form makes one poll, and its event type cannot be deleted under it', async () => {
