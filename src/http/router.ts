@@ -17,6 +17,7 @@ import { buildApiRoutes } from './api/rest.js'
 import { buildMcpRoutes } from './mcp/server.js'
 import { buildEmbedRoutes } from './embed.js'
 import { buildDashboardRoutes } from './dashboard-routes.js'
+import { buildPollRoutes } from './poll-routes.js'
 import { buildOgRoutes } from './og/route.js'
 import { buildAvatarRoutes } from './avatars/route.js'
 import { privacyPage, termsPage } from './pages/legal.js'
@@ -213,6 +214,8 @@ export function buildRouter(ports: EnginePorts, slots: SlotService): Hono<{ Bind
   // `/dashboard/event-types` would resolve as a booking page for a host called
   // "dashboard" if this came after it.
   app.route('/', buildDashboardRoutes(ports, slots))
+  // /p/:id, the page a poll's guests vote on. No host can claim the slug: they are two characters or more.
+  app.route('/', buildPollRoutes(ports))
 
   // Google's OAuth verification checks that both URLs resolve and describe the
   // handling of the scopes actually requested; a missing or generic page is a

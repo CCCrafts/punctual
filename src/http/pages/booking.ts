@@ -434,7 +434,7 @@ const TIMEZONE_OPTIONS_BASE: string = TIMEZONES.map(
   (z) => `<option value="${escapeHtml(z)}">${escapeHtml(z.replace(/_/g, ' '))}</option>`,
 ).join('')
 
-function timezoneOptionsHtml(selected: string): string {
+export function timezoneOptionsHtml(selected: string): string {
   if (!TIMEZONES.includes(selected)) {
     // Defensive fallback for a zone the runtime doesn't recognise — prepend
     // it rather than silently dropping the guest's own (mis-detected) zone
@@ -490,7 +490,7 @@ function timezonePicker(d: BookingPageData): string {
   </form>`
 }
 
-function locationLabel(et: EventType): string {
+export function locationLabel(et: EventType): string {
   switch (et.locationType) {
     case 'google_meet':
       return 'Google Meet'

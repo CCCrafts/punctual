@@ -356,6 +356,8 @@ function baseRows(ctx: BookingEmailContext, audience: EmailAudience, tz: string)
   ]
   if (audience === 'guest') {
     rows.push({ label: 'Host', value: hostNamesWithCompany(ctx) })
+  } else if (booking.group) {
+    rows.push({ label: 'Guests', value: booking.group.guests.map((g) => `${g.name} (${g.email})`).join(', ') })
   } else {
     rows.push({ label: 'Guest', value: `${booking.guestName} (${booking.guestEmail})` })
     // The host is told the guest's zone explicitly: it is what makes "9am for
@@ -777,4 +779,20 @@ export function dailyDigestEmail(input: DigestEmailInput): EmailContent {
     ],
   }
   return render(shellInput, `Today: ${n} ${n === 1 ? 'meeting' : 'meetings'} — ${dayLabel}`)
+}
+
+/** The code that proves a poll answer came from the address it names. */
+export function pollCodeEmail(input: { brandName: string; supportEmail?: string; title: string; hostName: string; code: string }): EmailContent {
+  return render(
+    {
+      brandName: input.brandName,
+      preheader: `Your code is ${input.code}`,
+      heading: input.code,
+      intro: `Enter this code on the page to save your times for "${input.title}" with ${input.hostName}. It works for 15 minutes.`,
+      rows: [],
+      ctas: [],
+      notes: ['If you did not ask for this, ignore this email. Nothing has been saved.', ...(input.supportEmail ? [`Questions? Write to ${input.supportEmail}.`] : [])],
+    },
+    sanitizeHeader(`${input.code} is your code for ${input.title}`),
+  )
 }

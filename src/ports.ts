@@ -13,6 +13,8 @@
  * engine. See ADR-0003 §4.
  */
 
+import type { Poll, PollParticipant, PollResponse, PollTier } from './core/domain/polls.js'
+import type { GroupMeeting } from './core/domain/types.js'
 import type { HomeOwner } from './core/domain/home.js'
 import type { BookingDayStats, InsightEvent, InsightsPeriod, InsightsViews } from './core/domain/insights.js'
 import type { ChannelOwnerKind, NotificationChannel } from './core/domain/chat-notify.js'
@@ -61,6 +63,7 @@ export interface Repositories {
   apiKeys: ApiKeyRepository
   webhooks: WebhookRepository
   channels: NotificationChannelRepository
+  polls: PollRepository
   idempotency: IdempotencyRepository
   settings: SettingsRepository
 
@@ -525,6 +528,29 @@ export interface NotificationChannelRepository {
   delete(id: string): Promise<void>
 }
 
+export interface PollRepository {
+  /** The poll, the people the host named and the hold on its times, atomically. */
+  create(
+    poll: Poll,
+    people: Array<{ email: string; name: string; tier: PollTier }>,
+    hold: { id: string; expiresAt: number; buckets: number[] },
+  ): Promise<void>
+  byId(id: string): Promise<Poll | null>
+  listForHost(userId: string): Promise<Poll[]>
+  participants(pollId: string): Promise<PollParticipant[]>
+  /** @returns false when the poll is no longer open. */
+  saveResponse(pollId: string, email: string, response: PollResponse, now: number): Promise<boolean>
+  setCode(pollId: string, email: string, codeHash: string, expiresAt: number, now: number): Promise<void>
+  /** Single use, and counts the attempt whatever the outcome. */
+  redeemCode(pollId: string, email: string, codeHash: string, now: number): Promise<boolean>
+  setTiers(pollId: string, tiers: Record<string, PollTier>): Promise<void>
+  /** Only one caller may be booking a poll's outcome at a time. */
+  claimBooking(pollId: string, now: number): Promise<boolean>
+  /** Records the booking, or reopens the poll when there is none. */
+  finishBooking(pollId: string, bookingId: string | null): Promise<void>
+  close(pollId: string): Promise<boolean>
+}
+
 export interface IdempotencyRepository {
   get(key: string, scope: string): Promise<StoredIdempotentResponse | null>
   put(record: StoredIdempotentResponse): Promise<void>
@@ -599,6 +625,8 @@ export interface ExternalEvent {
   location?: string
   /** Ask the provider to mint a conference link (Google Meet). */
   createConference?: boolean
+  /** Attendees may not see each other (a group meeting). */
+  hideAttendees?: boolean
   timezone: string
   /**
    * Identity of this event across retries — booking id + connection id.
@@ -827,6 +855,8 @@ export interface BookingAttempt {
   idempotencyKey?: string
   holdId?: string
   rescheduleOf?: string
+  /** Many guests. A reschedule inherits it from the booking being moved. */
+  group?: GroupMeeting
 }
 
 export type BookingOutcome =

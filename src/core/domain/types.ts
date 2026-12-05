@@ -260,6 +260,22 @@ export interface Booking {
   manageTokenHash: string
   cancelledAt: number | null
   createdAt: number
+  /** Set when the meeting has many guests (core/domain/group-meeting.ts). */
+  group?: GroupMeeting | null
+}
+
+export interface GroupGuest {
+  email: string
+  name: string
+  tz: string
+}
+
+export interface GroupMeeting {
+  title: string
+  description: string
+  /** Where it takes place, when that is not the event type's own location. */
+  inPersonAt: string | null
+  guests: GroupGuest[]
 }
 
 export interface SlotHold {

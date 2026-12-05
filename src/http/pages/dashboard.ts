@@ -62,11 +62,12 @@ import { avatarHtml, escapeHtml, hostsSentence, joinNames, logoHtml, shellFoot, 
 /** Form field carrying the double-submit token. Routes read the same name. */
 export const CSRF_FIELD = 'csrf'
 
-export type NavKey = 'events' | 'bookings' | 'insights' | 'availability' | 'teams' | 'connections' | 'keys' | 'settings' | 'admin'
+export type NavKey = 'events' | 'bookings' | 'polls' | 'insights' | 'availability' | 'teams' | 'connections' | 'keys' | 'settings' | 'admin'
 
 const NAV: ReadonlyArray<{ key: NavKey; href: string; label: string }> = [
   { key: 'events', href: '/dashboard', label: 'Event types' },
   { key: 'bookings', href: '/dashboard/bookings', label: 'Bookings' },
+  { key: 'polls', href: '/dashboard/polls', label: 'Polls' },
   { key: 'insights', href: '/dashboard/insights', label: 'Insights' },
   { key: 'availability', href: '/dashboard/availability', label: 'Availability' },
   { key: 'teams', href: '/dashboard/teams', label: 'Teams' },
@@ -493,7 +494,7 @@ function hoursSummary(s: Schedule): string {
  * so the guard has to come first; both failure paths land on the same
  * select-the-input fallback rather than a button that silently does nothing.
  */
-function copyButton(value: string): string {
+export function copyButton(value: string): string {
   return `<button type="button" class="pu-btn pu-btn-ghost pu-copy" data-copy="${escapeHtml(value)}"
     onclick="var b=this,f=function(){var i=b.parentElement.querySelector('input');i.focus();i.select()};if(navigator.clipboard){navigator.clipboard.writeText(b.dataset.copy).then(function(){b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},1500)}).catch(f)}else{f()}">Copy</button>`
 }

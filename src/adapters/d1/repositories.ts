@@ -19,6 +19,7 @@
 import { companyLogoFrom } from '../../core/domain/media.js'
 import type { HomeOwner } from '../../core/domain/home.js'
 import type { NotificationChannel } from '../../core/domain/chat-notify.js'
+import { createPollRepository } from './polls.js'
 import type {
   ApiKey,
   Booking,
@@ -737,8 +738,8 @@ export function createD1Repositories(db: D1Database, scope: RequestScope): Repos
             `INSERT INTO bookings
              (id,event_type_id,host_user_id,host_user_ids_json,guest_name,guest_email,guest_timezone,
               start_utc,end_utc,local_date,status,answers_json,external_event_ids_json,reschedule_of,
-              rescheduled_to,manage_token_hash,cancelled_at,created_at)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+              rescheduled_to,manage_token_hash,cancelled_at,created_at,group_json)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           )
           .bind(
             booking.id, booking.eventTypeId, booking.hostUserId,
@@ -746,7 +747,7 @@ export function createD1Repositories(db: D1Database, scope: RequestScope): Repos
             booking.guestTimezone, booking.startUtc, booking.endUtc, booking.localDate, booking.status,
             JSON.stringify(booking.answers), JSON.stringify(booking.externalEventIds),
             booking.rescheduleOf, booking.rescheduledTo, booking.manageTokenHash,
-            booking.cancelledAt, booking.createdAt,
+            booking.cancelledAt, booking.createdAt, booking.group ? JSON.stringify(booking.group) : null,
           ),
       ]
 
@@ -1596,6 +1597,7 @@ export function createD1Repositories(db: D1Database, scope: RequestScope): Repos
   return {
     users, eventTypes, availability, bookings, slotLocks, teams, eventTypeHosts, connections,
     sessions, apiKeys, webhooks, channels, idempotency, settings,
+    polls: createPollRepository(session),
     async telemetryCounts() {
       const row = await first<{ users: number; event_types: number; bookings: number }>(
         `SELECT
@@ -1757,6 +1759,7 @@ function mapBooking(row: Record<string, unknown> | null): Booking | null {
     manageTokenHash: String(row['manage_token_hash']),
     cancelledAt: row['cancelled_at'] == null ? null : Number(row['cancelled_at']),
     createdAt: Number(row['created_at']),
+    ...(row['group_json'] == null ? {} : { group: JSON.parse(String(row['group_json'])) }),
   }
 }
 

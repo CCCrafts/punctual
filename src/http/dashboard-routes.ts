@@ -82,6 +82,7 @@ import { hostUsers, hostsForReschedule, resolveHosts as resolveEventTypeHosts } 
 import { changeBookingHosts } from '../core/domain/booking-hosts.js'
 import { saveCalendarConnection } from './calendar-connect.js'
 import { insightsPage } from './pages/insights.js'
+import { mountPollDashboard } from './poll-routes.js'
 import { CHANNEL_EVENTS, channelAad, parseChannelEvents, parseDestination, type ChannelConfig, type NotificationChannel } from '../core/domain/chat-notify.js'
 import { postChatMessage } from '../adapters/chat.js'
 import { parseDigestHour } from '../core/domain/digest.js'
@@ -143,7 +144,7 @@ import {
 
 type Env = Record<string, unknown>
 
-interface Vars {
+export interface Vars {
   session: Session
   user: User
   /** Bookmark-constrained for the whole request (ADR-0007 §2). */
@@ -151,7 +152,7 @@ interface Vars {
   csrf: string
 }
 
-type App = Hono<{ Bindings: Env; Variables: Vars }>
+export type App = Hono<{ Bindings: Env; Variables: Vars }>
 type Ctx = Context<{ Bindings: Env; Variables: Vars }>
 
 /** Slugs the router needs for itself; an event type may not claim them. */
@@ -2636,6 +2637,8 @@ export function buildDashboardRoutes(ports: EnginePorts, slots: SlotService): Ap
    * and those of their teams; an admin may widen to the whole instance.
    * Bookings come from D1; views from the insights port when it can read.
    */
+  mountPollDashboard(app, { ports, slots, requireSession, csrfOk, csrfRejected, advanceBookmark, notFound })
+
   app.get('/dashboard/insights', requireSession, async (c) => {
     const repos = c.get('repos')
     const user = c.get('user')

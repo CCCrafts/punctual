@@ -14,6 +14,7 @@
 import type { Booking, EventType, User, WebhookEvent } from '../core/domain/types.js'
 import type { EnginePorts } from '../ports.js'
 import { calendarDescription, calendarTitle, participantsFor } from '../core/domain/calendar-text.js'
+import { guestsOf, meetingFor, seenBy } from '../core/domain/group-meeting.js'
 import { hostSettings } from '../core/domain/hosts.js'
 import type { NotificationChannel } from '../core/domain/chat-notify.js'
 import {
@@ -21,6 +22,8 @@ import {
   bookingConfirmationForGuest,
   bookingConfirmationForHost,
   bookingRescheduled,
+  type BookingEmailContext,
+  type EmailContent,
 } from '../core/email-templates.js'
 import {
   ICS_CANCEL_CONTENT_TYPE,
@@ -59,6 +62,7 @@ export async function notifyBookingCreated(ctx: NotifyContext): Promise<void> {
   // from the route that moved it. Sending "Confirmed" as well gives the guest
   // two contradictory emails for one action.
   if (booking.rescheduleOf) return
+  if (booking.group) return notifyGroup(ctx, 'booking.created', (shared, audience) => (audience === 'guest' ? bookingConfirmationForGuest(shared) : bookingConfirmationForHost(shared)))
   const manageUrl = ctx.manageToken
     ? `${ports.config.baseUrl}/booking/${booking.id}?token=${encodeURIComponent(ctx.manageToken)}`
     : undefined
@@ -352,6 +356,14 @@ export async function notifyBookingCancelled(ctx: {
   reason?: string
 }): Promise<void> {
   const { ports, booking, eventType, host } = ctx
+  if (booking.group) {
+    const by = {
+      cancelledBy: ctx.cancelledBy,
+      ...(ctx.actor ? { cancelledByName: ctx.actor.name || ctx.actor.slug } : {}),
+      ...(ctx.reason ? { reason: ctx.reason } : {}),
+    }
+    return notifyGroup(ctx, 'booking.cancelled', (shared, audience) => bookingCancelled({ ...shared, ...by, audience }))
+  }
   const shared = {
     booking,
     eventType,
@@ -423,6 +435,10 @@ export async function notifyBookingRescheduled(ctx: {
   manageToken?: string
 }): Promise<void> {
   const { ports, booking, eventType, host } = ctx
+  if (booking.group) {
+    const previous = { startUtc: ctx.previous.startUtc, endUtc: ctx.previous.endUtc }
+    return notifyGroup(ctx, 'booking.rescheduled', (shared, audience) => bookingRescheduled({ ...shared, previous, audience }))
+  }
   const manageUrl = ctx.manageToken
     ? `${ports.config.baseUrl}/booking/${booking.id}?token=${encodeURIComponent(ctx.manageToken)}`
     : undefined
@@ -482,6 +498,48 @@ export async function notifyBookingRescheduled(ctx: {
       })
       .catch((err) => console.error('[punctual] host reschedule mail failed to queue', err)),
     notifyWebhooks(ports, 'booking.rescheduled', booking, eventType),
+  ])
+}
+
+/**
+ * A group meeting's news: one mail per guest, in their own time zone, with
+ * an invitation that names only them and the hosts. No manage link: it would
+ * let any one guest cancel or move the meeting for everybody.
+ */
+async function notifyGroup(
+  ctx: { ports: EnginePorts; booking: Booking; eventType: EventType; host: User; hosts?: User[] },
+  event: 'booking.created' | 'booking.cancelled' | 'booking.rescheduled',
+  render: (shared: BookingEmailContext, audience: 'guest' | 'host') => EmailContent,
+): Promise<void> {
+  const { ports, booking, host } = ctx
+  const eventType = meetingFor(ctx.eventType, booking)
+  const method = event === 'booking.cancelled' ? 'CANCEL' : 'REQUEST'
+  const send = async (audience: 'guest' | 'host', view: Booking, to: string, toName: string) => {
+    const attachments = await buildAttachment(ports, view, eventType, host, ctx.hosts, method)
+    const mail = render(
+      {
+        booking: view,
+        eventType,
+        host,
+        ...(ctx.hosts ? { hosts: ctx.hosts } : {}),
+        brandName: ports.config.brandName,
+        supportEmail: ports.config.supportEmail,
+        baseUrl: ports.config.baseUrl,
+        hasAttachment: Boolean(attachments),
+      },
+      audience,
+    )
+    await ports.queue.send({
+      kind: 'email',
+      message: { to, toName, subject: mail.subject, html: mail.html, text: mail.text, ...(attachments ? { attachments } : {}) },
+    })
+  }
+  await Promise.all([
+    ...guestsOf(booking).map((g) =>
+      send('guest', seenBy(booking, g), g.email, g.name).catch((err) => console.error('[punctual] group guest mail failed to queue', err)),
+    ),
+    send('host', booking, host.email, host.name || host.slug).catch((err) => console.error('[punctual] group host mail failed to queue', err)),
+    notifyWebhooks(ports, event, booking, eventType),
   ])
 }
 

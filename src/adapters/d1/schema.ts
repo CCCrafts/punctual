@@ -231,6 +231,7 @@ export const bookings = sqliteTable(
     manageTokenHash: text('manage_token_hash').notNull(),
     cancelledAt: integer('cancelled_at'),
     createdAt: integer('created_at').notNull(),
+    groupJson: text('group_json'),
   },
   (t) => [
     index('bookings_host_start_idx').on(t.hostUserId, t.startUtc),

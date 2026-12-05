@@ -402,6 +402,7 @@ export function createFakeRepositories(): FakeRepositories {
         channels.delete(id)
       },
     },
+    polls: unimplemented('polls'),
     idempotency: unimplemented('idempotency'),
     settings: createFakeSettings(),
     bookmark() {

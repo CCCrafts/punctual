@@ -6,6 +6,7 @@
  * going out.
  */
 
+import { guestsOf, meetingFor, seenBy } from '../core/domain/group-meeting.js'
 import type { EnginePorts } from '../ports.js'
 import type { Booking, EventType, User } from '../core/domain/types.js'
 
@@ -82,27 +83,23 @@ async function sendReminders(ports: EnginePorts, now: number): Promise<void> {
       ])
       if (!eventType || !host) continue
 
-      // Rendered for the GUEST, so times appear in the guest's timezone.
-      const mail = bookingReminder({
-        booking,
-        eventType,
-        host,
-        audience: 'guest',
-        when: w.label,
-        brandName: ports.config.brandName,
-        supportEmail: ports.config.supportEmail,
-      })
+      for (const guest of guestsOf(booking)) {
+        // Rendered for the GUEST, so times appear in the guest's timezone.
+        const mail = bookingReminder({
+          booking: seenBy(booking, guest),
+          eventType: meetingFor(eventType, booking),
+          host,
+          audience: 'guest',
+          when: w.label,
+          brandName: ports.config.brandName,
+          supportEmail: ports.config.supportEmail,
+        })
 
-      await ports.queue.send({
-        kind: 'email',
-        message: {
-          to: booking.guestEmail,
-          toName: booking.guestName,
-          subject: mail.subject,
-          html: mail.html,
-          text: mail.text,
-        },
-      })
+        await ports.queue.send({
+          kind: 'email',
+          message: { to: guest.email, toName: guest.name, subject: mail.subject, html: mail.html, text: mail.text },
+        })
+      }
     }
   }
 }
@@ -136,7 +133,7 @@ export async function sendDigests(ports: EnginePorts, now: number): Promise<void
         const u = await repos.users.byId(id)
         if (u) coHosts.push(u)
       }
-      meetings.push({ booking, eventType, coHosts })
+      meetings.push({ booking, eventType: meetingFor(eventType, booking), coHosts })
     }
     if (meetings.length === 0) continue
     const mail = dailyDigestEmail({

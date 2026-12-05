@@ -363,6 +363,7 @@ export function toGoogleEvent(event: ExternalEvent, conferenceRequestId?: string
   }
 
   if (event.location !== undefined) body['location'] = event.location
+  if (event.hideAttendees) body['guestsCanSeeOtherGuests'] = false
 
   if (conferenceRequestId !== undefined) {
     body['conferenceData'] = {

@@ -429,6 +429,20 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{
 .pu-btn-danger{background:var(--pu-danger);border-color:var(--pu-danger);color:var(--pu-text-on-accent)}
 .pu-btn-danger:hover{background:var(--pu-danger-800);border-color:var(--pu-danger-800)}
 
+/* Meeting polls: one row per offered time, answers as a segmented control. */
+.pu-poll-day{margin:1.5rem 0 .5rem;font-size:1rem}
+.pu-poll-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem;
+  padding:.6rem 0;border:0;border-top:1px solid var(--pu-line);margin:0;min-width:0}
+.pu-poll-row legend{float:left;padding:0;font-family:var(--pu-font-mono);font-weight:600}
+.pu-seg{display:inline-flex;border:1px solid var(--pu-field-border);border-radius:var(--pu-radius);overflow:hidden}
+.pu-seg label{position:relative;margin:0;padding:.65rem .85rem;font-weight:500;cursor:pointer;border-left:1px solid var(--pu-line)}
+.pu-seg label:first-child{border-left:0}
+.pu-seg input{position:absolute;opacity:0;pointer-events:none}
+.pu-seg label:has(input:checked){background:var(--pu-green-fill);color:var(--pu-text-on-accent);font-weight:600}
+.pu-seg label:last-child:has(input:checked){background:var(--pu-surface-sunken);color:var(--pu-text-secondary)}
+.pu-seg label:has(input:focus-visible){outline:2px solid var(--pu-border-focus);outline-offset:-2px}
+.pu-check{display:flex;align-items:center;gap:.5rem;margin:.4rem 0;font-weight:400}
+.pu-check-grid{display:grid;gap:.25rem 1rem;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr))}
 label{display:block;font-size:.875rem;font-weight:600;margin:1rem 0 .35rem}
 input,select,textarea{width:100%;padding:.65rem .75rem;border:1px solid var(--pu-field-border);
   border-radius:var(--pu-radius);background:var(--pu-paper);color:var(--pu-ink-950);

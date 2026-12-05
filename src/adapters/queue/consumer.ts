@@ -7,6 +7,7 @@
  * than failing the whole batch.
  */
 
+import { guestsOf, meetingFor } from '../../core/domain/group-meeting.js'
 import type { EnginePorts, ExternalEvent, QueueMessage, Repositories } from '../../ports.js'
 import type { Booking, CalendarConnection, EventType, User } from '../../core/domain/types.js'
 import { calendarDescription, calendarTitle, participantsFor, type Participant } from '../../core/domain/calendar-text.js'
@@ -119,7 +120,7 @@ async function deliverChat(msg: Extract<QueueMessage, { kind: 'chat' }>, ports: 
   const message = chatMessage({
     event: msg.event,
     booking,
-    eventType,
+    eventType: meetingFor(eventType, booking),
     hosts,
     tz,
     link: `${ports.config.baseUrl.replace(/\/$/, '')}/dashboard/bookings/${booking.id}`,
@@ -180,7 +181,8 @@ async function syncCalendar(
   // Looked up here, not earlier: a DELETE needs only externalEventIds, and
   // bailing on a missing event type meant deleting an event type stranded its
   // bookings' calendar entries forever.
-  const eventType = await repos.eventTypes.byId(booking.eventTypeId)
+  const stored = await repos.eventTypes.byId(booking.eventTypeId)
+  const eventType = stored && meetingFor(stored, booking)
   if (!eventType && msg.action !== 'delete') return
   // Accumulated across every provider, then persisted once.
   const createdIds: Record<string, string> = { ...booking.externalEventIds }
@@ -251,6 +253,7 @@ async function syncCalendar(
     start: booking.startUtc,
     end: booking.endUtc,
     attendees,
+    ...(booking.group ? { hideAttendees: true } : {}),
     timezone: plan.organizerTz.get(conn.id) ?? booking.guestTimezone,
     // Mint a conference only until ONE exists for this booking; every later
     // event reuses it as the location instead.
@@ -458,8 +461,8 @@ async function planInvites(
     const organizer = hosts.find((h) => h.writable.some((c) => c.provider === provider))
     if (!organizer) return
     const conn = organizer.writable.find((c) => c.provider === provider)!
-    const attendees: ExternalEvent['attendees'] = [{ email: booking.guestEmail, name: booking.guestName }]
-    const seen = new Set<string>([booking.guestEmail.toLowerCase()])
+    const attendees: ExternalEvent['attendees'] = guestsOf(booking).map(({ email, name }) => ({ email, name }))
+    const seen = new Set<string>(attendees.map((a) => a.email.toLowerCase()))
     const add = (email: string, name: string, optional: boolean) => {
       const key = email.toLowerCase()
       if (!email || seen.has(key)) return
@@ -479,7 +482,7 @@ async function planInvites(
     events.push({ conn, attendees })
     organizerTz.set(conn.id, organizer.user.tz)
   })
-  const currentAttendees: ExternalEvent['attendees'] = [{ email: booking.guestEmail, name: booking.guestName }]
+  const currentAttendees: ExternalEvent['attendees'] = guestsOf(booking).map(({ email, name }) => ({ email, name }))
   for (const h of hosts) {
     const optional = settings.get(h.user.id)?.required === false
     if (h.user.email && h.user.email.toLowerCase() !== booking.guestEmail.toLowerCase()) {
@@ -497,7 +500,7 @@ async function legacyAttendees(
 ): Promise<ExternalEvent['attendees']> {
   const host = await repos.users.byId(conn.userId)
   return [
-    { email: booking.guestEmail, name: booking.guestName },
+    ...guestsOf(booking).map(({ email, name }) => ({ email, name })),
     ...(host ? [{ email: host.email, name: host.name || host.slug }] : []),
   ]
 }

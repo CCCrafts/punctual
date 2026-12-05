@@ -20,6 +20,7 @@ import type {
   CalendarConnection,
   EventType,
   EventTypeQuestion,
+  GroupMeeting,
   Interval,
   TeamMember,
 } from './types.js'
@@ -51,6 +52,7 @@ export interface BookingRequest {
   bookingId: string
   manageTokenHash: string
   rescheduleOf?: string | null
+  group?: GroupMeeting | null
   /** Round-robin ordering input: teamId + last-assigned times. */
   rrContext?: { teamId: string; members: TeamMember[]; lastAssignedAt: Map<string, number> }
 }
@@ -225,6 +227,7 @@ export function prepareBooking(req: BookingRequest): BookingResult {
     manageTokenHash: req.manageTokenHash,
     cancelledAt: null,
     createdAt: now,
+    ...(req.group ? { group: req.group } : {}),
   }
 
   return { ok: true, booking, buckets }

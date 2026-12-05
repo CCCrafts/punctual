@@ -334,6 +334,7 @@ export function toGraphEvent(event: ExternalEvent, transactionId?: string): Reco
 
   if (event.createConference === true) body['onlineMeetingProvider'] = 'teamsForBusiness'
   if (event.location !== undefined) body['location'] = { displayName: event.location }
+  if (event.hideAttendees) body['hideAttendees'] = true
   if (transactionId !== undefined) body['transactionId'] = transactionId
 
   return body

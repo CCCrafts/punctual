@@ -162,6 +162,10 @@ export function createCoordinator(deps: CoordinatorDeps): HostCoordinator {
               }
             : undefined
 
+        // A moved meeting keeps everyone who was on it, whichever surface moved it.
+        const group =
+          request.group ?? (request.rescheduleOf ? (await repos.bookings.byId(request.rescheduleOf))?.group : null) ?? null
+
         const bookingId = crypto.randomUUID()
         // A SIGNED token, not bare randomness: verifyManageToken parses and
         // checks the signature, so an unsigned value could never validate and
@@ -185,6 +189,7 @@ export function createCoordinator(deps: CoordinatorDeps): HostCoordinator {
           bookingId,
           manageTokenHash,
           rescheduleOf: request.rescheduleOf ?? null,
+          group,
           rrContext,
           expectedHostCount: requiredCount,
         })

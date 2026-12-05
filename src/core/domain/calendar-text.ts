@@ -82,7 +82,8 @@ export function participantsFor(
     role: 'guest',
   }
   return [
-    guest,
+    // Guests of a group meeting are not introduced to each other.
+    ...(booking.group ? [] : [guest]),
     ...hosts.map((h) => ({
       name: h.user.name || h.user.slug,
       email: h.user.email,
