@@ -147,7 +147,8 @@ export function buildPollRoutes(ports: EnginePorts): Hono<{ Bindings: Env }> {
     for (const [scope, id, limit] of [['poll_code_email', email, 6], ['poll_code_ip', ip, 30], ['poll_code_poll', poll.id, 60]] as const) {
       if (!(await ports.rateLimiter.check(scope, id, limit, 3600)).allowed) return c.html(pollPage({ ...page, error: 'Too many codes requested. Please try again in an hour.' }), 429)
     }
-    const people = await repos.polls.participants(poll.id)
+    // Addresses that only asked for a code do not take up a place.
+    const people = (await repos.polls.participants(poll.id)).filter((p) => p.listed || p.answeredAt !== null)
     if (people.length >= MAX_POLL_PARTICIPANTS && !people.some((p) => p.email === email)) return c.html(pollPage({ ...page, error: 'This poll is full.' }), 409)
 
     const fresh = newPollCode()
@@ -280,7 +281,8 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
     }
     const length = eventType.durationMinutes * 60_000
     const buckets = new Set(poll.options.flatMap((t) => intervalToBuckets(bookingFootprint(t, t + length, eventType))))
-    await c.get('repos').polls.create(poll, invitees.people, { id: pollHoldId(poll.id), expiresAt: poll.options.at(-1)!, buckets: [...buckets] })
+    const created = await c.get('repos').polls.create(poll, invitees.people, { id: pollHoldId(poll.id), expiresAt: poll.options.at(-1)!, buckets: [...buckets] })
+    if (!created) return fail('One of those times is already held, perhaps by a poll you have just created. Check Polls.')
     await advanceBookmark(c)
     return c.redirect(`/dashboard/polls/${poll.id}`, 302)
   })
@@ -351,6 +353,7 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
         holdId: pollHoldId(poll.id),
         idempotencyKey: pollHoldId(poll.id),
         group: {
+          pollId: poll.id,
           title: poll.title,
           description: poll.message,
           inPersonAt: String(form.get('address') ?? '').trim().slice(0, 300) || null,

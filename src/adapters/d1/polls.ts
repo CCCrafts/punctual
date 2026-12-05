@@ -45,27 +45,42 @@ export function createPollRepository(session: D1DatabaseSession): PollRepository
 
   return {
     async create(poll, people, hold) {
-      await session.batch([
+      const buckets = JSON.stringify(hold.buckets)
+      // The check for an existing hold is inside the insert, and the other
+      // two statements depend on it: a double-clicked form makes one poll,
+      // not two that block each other's times.
+      const [made] = await session.batch([
         q(
-          'INSERT INTO polls (id,host_user_id,event_type_id,title,message,options_json,places_json,status,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+          `INSERT INTO polls (id,host_user_id,event_type_id,title,message,options_json,places_json,status,created_at)
+           SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
+             SELECT 1 FROM slot_holds WHERE host_user_id = ? AND expires_at > ? AND bucket_start IN (SELECT value FROM json_each(?)))`,
           poll.id, poll.hostUserId, poll.eventTypeId, poll.title, poll.message,
           JSON.stringify(poll.options), JSON.stringify(poll.places), poll.status, poll.createdAt,
+          poll.hostUserId, poll.createdAt, buckets,
         ),
         q(
           `INSERT INTO poll_participants (poll_id,email,name,tier,listed,created_at)
-           SELECT ?, json_extract(value,'$.email'), json_extract(value,'$.name'), json_extract(value,'$.tier'), 1, ? FROM json_each(?)`,
-          poll.id, poll.createdAt, JSON.stringify(people),
+           SELECT ?, json_extract(value,'$.email'), json_extract(value,'$.name'), json_extract(value,'$.tier'), 1, ? FROM json_each(?) WHERE EXISTS (SELECT 1 FROM polls WHERE id = ?)`,
+          poll.id, poll.createdAt, JSON.stringify(people), poll.id,
         ),
         // One statement whatever the number of buckets.
         q(
           `INSERT INTO slot_holds (host_user_id,bucket_start,hold_id,event_type_id,expires_at,created_at)
-           SELECT ?, value, ?, ?, ?, ? FROM json_each(?)`,
-          poll.hostUserId, hold.id, poll.eventTypeId, hold.expiresAt, poll.createdAt, JSON.stringify(hold.buckets),
+           SELECT ?, value, ?, ?, ?, ? FROM json_each(?) WHERE EXISTS (SELECT 1 FROM polls WHERE id = ?)`,
+          poll.hostUserId, hold.id, poll.eventTypeId, hold.expiresAt, poll.createdAt, buckets, poll.id,
         ),
       ])
+      return (made!.meta.changes ?? 0) > 0
     },
     async byId(id) {
-      return mapPoll(await q('SELECT * FROM polls WHERE id = ?', id).first<Row>())
+      // The meeting as it stands now: moving it makes a new booking.
+      return mapPoll(
+        await q(
+          `SELECT p.*, COALESCE((SELECT id FROM bookings WHERE poll_id = p.id AND status = 'confirmed' LIMIT 1), p.booking_id) AS booking_id
+           FROM polls p WHERE p.id = ?`,
+          id,
+        ).first<Row>(),
+      )
     },
     async listForHost(userId) {
       const r = await q('SELECT * FROM polls WHERE host_user_id = ? ORDER BY created_at DESC LIMIT 50', userId).all<Row>()
@@ -114,9 +129,12 @@ export function createPollRepository(session: D1DatabaseSession): PollRepository
       )
     },
     async finishBooking(pollId, bookingId) {
+      // A booking that exists always wins over a caller who thinks it failed.
+      const found = `COALESCE(?, (SELECT id FROM bookings WHERE poll_id = polls.id AND status = 'confirmed' LIMIT 1))`
       await q(
-        `UPDATE polls SET status = ?, booking_id = ? WHERE id = ? AND status = 'booking'`,
-        bookingId ? 'booked' : 'open', bookingId, pollId,
+        `UPDATE polls SET status = CASE WHEN ${found} IS NULL THEN 'open' ELSE 'booked' END, booking_id = ${found}
+         WHERE id = ? AND status IN ('booking','open')`,
+        bookingId, bookingId, pollId,
       ).run()
     },
     async close(pollId) {

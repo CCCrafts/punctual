@@ -192,6 +192,7 @@ describe('meeting polls', () => {
     // Moving it keeps everyone; cancelling tells everyone.
     expect((await hostPost(`/dashboard/bookings/${bookingId}/reschedule`, [['start', String(starts[2])]])).status).toBe(302)
     expect((await drain()).map((m) => m.to).sort()).toEqual(['anna@x.test', 'ben@x.test', 'carl@x.test', 'host@poll.test'])
+    expect(await (await get(`/p/${id}`)).text()).toContain('The meeting is set for')
     const movedId = (await db.prepare('SELECT rescheduled_to FROM bookings WHERE id = ?').bind(bookingId).first<string>('rescheduled_to'))!
     expect((await hostPost(`/dashboard/bookings/${movedId}/cancel`, [])).status).toBe(302)
     expect((await drain()).map((m) => m.to).sort()).toEqual(['anna@x.test', 'ben@x.test', 'carl@x.test', 'host@poll.test'])
@@ -225,6 +226,32 @@ describe('meeting polls', () => {
     expect(await (await get(`/p/${a}`, signed)).text()).toContain('vip@x.test')
     expect(await (await get(`/p/${b}`, signed)).text()).not.toContain('vip@x.test')
     expect((await get(`/p/${a}?k=vip%40x.test.AAAA`)).status).toBe(200)
+  })
+})
+
+describe('one poll, one meeting', () => {
+  it('a second outcome cannot be written, even when the poll looks open again', async () => {
+    const starts = await freeStarts(2)
+    const id = await createPoll(starts)
+    await vote(id, 'late-first@x.test', [])
+    expect((await hostPost(`/dashboard/polls/${id}/book`, [['start', String(starts[0])], ['address', '1 Main St']])).status).toBe(302)
+    await drain()
+    const booked = await db.prepare('SELECT booking_id FROM polls WHERE id = ?').bind(id).first<string>('booking_id')
+    const page = await (await get(`/dashboard/bookings/${booked}`, cookie)).text()
+    expect(page).toContain('1 Main St')
+    // The worst case: the record of the booking was lost, and the idempotency key with it.
+    await db.batch([db.prepare("UPDATE polls SET status = 'open', booking_id = NULL WHERE id = ?").bind(id), db.prepare('DELETE FROM idempotency_keys')])
+    expect((await hostPost(`/dashboard/polls/${id}/book`, [['start', String(starts[1])]])).status).toBe(409)
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM bookings WHERE poll_id = ? AND status = 'confirmed'").bind(id).first('n')).toBe(1)
+    expect(await db.prepare('SELECT status FROM polls WHERE id = ?').bind(id).first('status')).toBe('booked')
+  })
+
+  it('a double-clicked form makes one poll, and its event type cannot be deleted under it', async () => {
+    const starts = await freeStarts(2)
+    const body: Body = [['et', ET], ['from', day(starts[0]!)], ['to', day(starts[1]!)], ['title', 'Twice'], ...starts.map((s): [string, string] => ['start', String(s)])]
+    const both = await Promise.all([hostPost('/dashboard/polls', body), hostPost('/dashboard/polls', body)])
+    expect(both.map((r) => r.status).sort()).toEqual([302, 400])
+    expect((await hostPost(`/dashboard/event-types/${ET}/delete`, [])).status).toBe(409)
   })
 })
 

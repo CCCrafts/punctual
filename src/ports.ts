@@ -529,12 +529,12 @@ export interface NotificationChannelRepository {
 }
 
 export interface PollRepository {
-  /** The poll, the people the host named and the hold on its times, atomically. */
+  /** The poll, the people the host named and the hold on its times, atomically. False when a time is already held. */
   create(
     poll: Poll,
     people: Array<{ email: string; name: string; tier: PollTier }>,
     hold: { id: string; expiresAt: number; buckets: number[] },
-  ): Promise<void>
+  ): Promise<boolean>
   byId(id: string): Promise<Poll | null>
   listForHost(userId: string): Promise<Poll[]>
   participants(pollId: string): Promise<PollParticipant[]>

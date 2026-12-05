@@ -529,10 +529,18 @@ async function notifyGroup(
       },
       audience,
     )
-    await ports.queue.send({
-      kind: 'email',
-      message: { to, toName, subject: mail.subject, html: mail.html, text: mail.text, ...(attachments ? { attachments } : {}) },
-    })
+    const message = { to, toName, subject: mail.subject, html: mail.html, text: mail.text, ...(attachments ? { attachments } : {}) }
+    // One guest's invitation must not be lost to a passing queue error: the
+    // whole round cannot be repeated without mailing the others twice.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await ports.queue.send({ kind: 'email', message })
+        return
+      } catch (err) {
+        if (attempt === 3) throw err
+        await new Promise((resolve) => setTimeout(resolve, attempt * 200))
+      }
+    }
   }
   await Promise.all([
     ...guestsOf(booking).map((g) =>

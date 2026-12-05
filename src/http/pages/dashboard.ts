@@ -47,6 +47,7 @@ import type { BookingListView, CalendarProviderName, EmailDelivery } from '../..
 import type { HostChangeFailure } from '../../core/domain/booking-hosts.js'
 import { HOME_INTRO_MAX, HOME_TITLE_MAX, type HomeSettings } from '../../core/domain/home.js'
 import { CHANNEL_EVENTS, type NotificationChannel } from '../../core/domain/chat-notify.js'
+import { guestsOf, meetingFor } from '../../core/domain/group-meeting.js'
 import { DIGEST_HOURS } from '../../core/domain/digest.js'
 import type { ZoneTraffic } from '../../adapters/insights/zone-analytics.js'
 import { slotStateClassName } from '../../core/slot-state.js'
@@ -2803,8 +2804,9 @@ function spanInZone(startUtc: number, endUtc: number, tz: string): string {
   return `${start} – ${end}`
 }
 
-export function hostBookingPage(d: HostBookingPageData): string {
-  const b = d.booking
+export function hostBookingPage(data: HostBookingPageData): string {
+  const b = data.booking
+  const d = { ...data, eventType: data.eventType && meetingFor(data.eventType, b) }
   const title = d.eventType?.title ?? 'Meeting'
   const confirmed = b.status === 'confirmed'
   const past = b.endUtc <= d.now
@@ -2865,7 +2867,7 @@ ${d.error ? `<p class="pu-err" role="alert">${escapeHtml(d.error)}</p>` : ''}
   <section class="pu-card" aria-label="Guest">
     <h2>Guest</h2>
     <p><strong>${escapeHtml(b.guestName)}</strong><br>
-      <a href="mailto:${escapeHtml(b.guestEmail)}">${escapeHtml(b.guestEmail)}</a></p>
+      ${guestsOf(b).map((g) => `<a href="mailto:${escapeHtml(g.email)}">${escapeHtml(g.email)}</a>`).join(', ')}</p>
     ${
       answers.length > 0
         ? `<dl class="pu-booking-facts">

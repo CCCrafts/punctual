@@ -232,6 +232,7 @@ export const bookings = sqliteTable(
     cancelledAt: integer('cancelled_at'),
     createdAt: integer('created_at').notNull(),
     groupJson: text('group_json'),
+    pollId: text('poll_id'),
   },
   (t) => [
     index('bookings_host_start_idx').on(t.hostUserId, t.startUtc),

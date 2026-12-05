@@ -1036,7 +1036,7 @@ export function buildDashboardRoutes(ports: EnginePorts, slots: SlotService): Ap
           hostChoices: await hostChoicesFor(c, existing),
           errors: {
             delete:
-              'This event type still has upcoming confirmed bookings. Cancel them first, or untick ' +
+              'This event type still has upcoming confirmed bookings or an open poll. Cancel or close them first, or untick ' +
               '"Visible on the booking page" to stop taking new ones while keeping those meetings.',
           },
         }),

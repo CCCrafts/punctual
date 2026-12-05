@@ -271,6 +271,7 @@ export interface GroupGuest {
 }
 
 export interface GroupMeeting {
+  pollId: string
   title: string
   description: string
   /** Where it takes place, when that is not the event type's own location. */

@@ -462,10 +462,12 @@ export function createD1Repositories(db: D1Database, scope: RequestScope): Repos
              AND NOT EXISTS (
                SELECT 1 FROM bookings
                WHERE event_type_id = ? AND status = 'confirmed' AND start_utc >= ?
-             )`,
+             )
+             AND NOT EXISTS (SELECT 1 FROM polls WHERE event_type_id = ? AND status IN ('open','booking'))`,
           id,
           id,
           now,
+          id,
         ),
         // Its explicit host set goes with it — but only if the row itself
         // went: the same guard, so a refused delete leaves the hosts intact.
@@ -738,8 +740,8 @@ export function createD1Repositories(db: D1Database, scope: RequestScope): Repos
             `INSERT INTO bookings
              (id,event_type_id,host_user_id,host_user_ids_json,guest_name,guest_email,guest_timezone,
               start_utc,end_utc,local_date,status,answers_json,external_event_ids_json,reschedule_of,
-              rescheduled_to,manage_token_hash,cancelled_at,created_at,group_json)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+              rescheduled_to,manage_token_hash,cancelled_at,created_at,group_json,poll_id)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           )
           .bind(
             booking.id, booking.eventTypeId, booking.hostUserId,
@@ -747,7 +749,7 @@ export function createD1Repositories(db: D1Database, scope: RequestScope): Repos
             booking.guestTimezone, booking.startUtc, booking.endUtc, booking.localDate, booking.status,
             JSON.stringify(booking.answers), JSON.stringify(booking.externalEventIds),
             booking.rescheduleOf, booking.rescheduledTo, booking.manageTokenHash,
-            booking.cancelledAt, booking.createdAt, booking.group ? JSON.stringify(booking.group) : null,
+            booking.cancelledAt, booking.createdAt, booking.group ? JSON.stringify(booking.group) : null, booking.group?.pollId ?? null,
           ),
       ]
 
