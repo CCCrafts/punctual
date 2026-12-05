@@ -235,6 +235,7 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
         people.map(async (p) => ({ ...p, link: `${base}/p/${poll.id}?k=${encodeURIComponent(await pollIdentityToken(ports.crypto, poll.id, p.email))}` })),
       ),
       ranked: rankOptions(poll.options, people),
+      ...(poll.bookingId ? { bookedStart: (await c.get('repos').bookings.byId(poll.bookingId))?.startUtc } : {}),
       ...(error ? { error } : {}),
     })
   }

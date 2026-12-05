@@ -159,7 +159,7 @@ describe('meeting polls', () => {
 
     const host = await (await get(`/dashboard/polls/${id}`, cookie)).text()
     expect(host).toContain('2 of 3 answered')
-    expect(host).toContain(`value="${starts[1]}" required checked`)
+    expect(host).toContain(`value="${starts[1]}" form="pu-book" required checked`)
     expect(host).toContain('not on your list')
 
     expect((await hostPost(`/dashboard/polls/${id}/book`, [['start', String(starts[1])]])).status).toBe(302)
@@ -185,14 +185,14 @@ describe('meeting polls', () => {
     expect(free).toContain(starts[2])
     expect(free).not.toContain(starts[1])
     expect((await post(`/p/${id}`, [['name', 'Late'], ['email', 'late@x.test']])).status).toBe(409)
-    expect(await (await get(`/p/${id}`)).text()).toContain('The meeting is set for')
+    expect(await (await get(`/p/${id}`)).text()).toContain('The meeting is set')
 
     const bookingId = (await db.prepare('SELECT booking_id FROM polls WHERE id = ?').bind(id).first<string>('booking_id'))!
 
     // Moving it keeps everyone; cancelling tells everyone.
     expect((await hostPost(`/dashboard/bookings/${bookingId}/reschedule`, [['start', String(starts[2])]])).status).toBe(302)
     expect((await drain()).map((m) => m.to).sort()).toEqual(['anna@x.test', 'ben@x.test', 'carl@x.test', 'host@poll.test'])
-    expect(await (await get(`/p/${id}`)).text()).toContain('The meeting is set for')
+    expect(await (await get(`/p/${id}`)).text()).toContain('The meeting is set')
     const movedId = (await db.prepare('SELECT rescheduled_to FROM bookings WHERE id = ?').bind(bookingId).first<string>('rescheduled_to'))!
     expect((await hostPost(`/dashboard/bookings/${movedId}/cancel`, [])).status).toBe(302)
     expect((await drain()).map((m) => m.to).sort()).toEqual(['anna@x.test', 'ben@x.test', 'carl@x.test', 'host@poll.test'])
