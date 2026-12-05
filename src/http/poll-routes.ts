@@ -36,7 +36,6 @@ import {
   type PollTier,
 } from '../core/domain/polls.js'
 import { errorPage, shellFoot, shellHead } from './pages/booking.js'
-import { MAX_SCENE_FACES, MAX_STORY_LINES } from './pages/poll-scene.js'
 import { hostPollPage, newPollPage, pollCodePage, pollPage, pollsPage, type NewPollData, type PollPageData } from './pages/polls.js'
 
 type Env = Record<string, unknown>
@@ -44,9 +43,6 @@ type Env = Record<string, unknown>
 const DAY_MS = 86_400_000
 const MAX_RANGE_DAYS = 21
 const COOKIE = 'punctual_poll'
-/** Photos per save. Telegram or Gmail pictures are tens of kilobytes; a phone's own are megabytes. */
-const MAX_SCENE_UPLOAD_BYTES = 12 * 1024 * 1024
-const PHOTOS_TOO_BIG = 'Those photos are too large together. Upload a few at a time, or smaller pictures: the story is kept.'
 
 // ---------------------------------------------------------------------------
 // Guest
@@ -117,9 +113,7 @@ export function buildPollRoutes(ports: EnginePorts): Hono<{ Bindings: Env }> {
       // Only what the host chose to show: the guest, or everyone they named
       // themselves. Never an address, never an uninvited stranger.
       const shown = d.poll.showGuests ? people.filter((p) => p.listed).sort((a, b) => a.name.localeCompare(b.name)) : mine ? [mine] : []
-      // A crowded wall still has the guest who is looking at it.
-      const wall = shown.length > MAX_SCENE_FACES && mine && !shown.slice(0, MAX_SCENE_FACES).includes(mine) ? [...shown.slice(0, MAX_SCENE_FACES - 1), mine] : shown
-      d.scene = { name: mine?.name ?? '', faces: wall.map((p) => ({ name: p.name, avatarKey: p.avatarKey })) }
+      d.scene = { name: mine?.name ?? '', faces: shown.map((p) => ({ name: p.name, avatarKey: p.avatarKey })) }
     }
     return c.html(pollPage({ ...d, saved: c.req.query('saved') === '1' }))
   })
@@ -323,29 +317,16 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
   })
 
   app.post('/dashboard/polls/:id/scene', requireSession, async (c) => {
-    // Every file is held in memory before the first is decoded, and one
-    // decode of a phone photo alone takes most of a Worker's memory.
-    if (Number(c.req.header('content-length') ?? 0) > MAX_SCENE_UPLOAD_BYTES) {
-      const poll = await ownPoll(c)
-      return poll ? c.html(await renderPoll(c, poll, PHOTOS_TOO_BIG), 413) : notFound(c)
-    }
     const form = await c.req.formData()
     if (!(await csrfOk(c, form))) return csrfRejected(c)
     const poll = await ownPoll(c)
     if (!poll) return notFound(c)
-    const scene = { story: String(form.get('story') ?? '').trim().slice(0, 1000), showGuests: form.get('show_guests') === '1' }
-    if (scene.story.split(/\r?\n/).filter((l) => l.trim()).length > MAX_STORY_LINES) {
-      return c.html(await renderPoll(c, poll, `Keep the story to ${MAX_STORY_LINES} lines. Nothing was saved.`), 400)
-    }
-    const files = form.getAll('photos').filter((f): f is File => typeof f !== 'string' && f.size > 0)
-    if (files.reduce((sum, f) => sum + f.size, 0) > MAX_SCENE_UPLOAD_BYTES) return c.html(await renderPoll(c, poll, PHOTOS_TOO_BIG), 413)
-    // The words first: a photo that fails must not take them down with it.
-    await c.get('repos').polls.setScene(poll.id, scene, [])
     const people = await peopleOf(c, poll)
     const photos: Array<{ email: string; avatarKey: string }> = []
     const problems: string[] = []
     // One at a time: each is decoded in full, and a Worker's memory is small.
-    for (const file of files.slice(0, MAX_POLL_PARTICIPANTS)) {
+    for (const file of form.getAll('photos').slice(0, MAX_POLL_PARTICIPANTS)) {
+      if (typeof file === 'string' || file.size === 0) continue
       const person = matchPhoto(file.name, people)
       if (!person) {
         problems.push(`${file.name}: no such guest`)
@@ -355,7 +336,8 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
       if (stored.ok) photos.push({ email: person.email, avatarKey: stored.key })
       else problems.push(`${file.name}: ${stored.message}`)
     }
-    if (photos.length > 0) await c.get('repos').polls.setScene(poll.id, scene, photos)
+    const scene = { story: String(form.get('story') ?? '').trim().slice(0, 1000), showGuests: form.get('show_guests') === '1' }
+    await c.get('repos').polls.setScene(poll.id, scene, photos)
     await advanceBookmark(c)
     if (problems.length > 0) return c.html(await renderPoll(c, { ...poll, ...scene }, `Saved, except: ${problems.join('; ')}`), 400)
     return c.redirect(`/dashboard/polls/${poll.id}`, 302)

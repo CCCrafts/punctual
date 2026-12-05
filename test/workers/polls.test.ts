@@ -280,10 +280,6 @@ describe('opening scene', () => {
     const all = await (await get(`/p/${id}`)).text()
     expect(all).toContain('>Z</text>')
     expect(all).not.toContain('zoltan@x.test')
-    // Too long a story is refused whole; a story that opens with the name reads well without one.
-    expect((await hostPost(`/dashboard/polls/${id}/scene`, [['story', '1\n2\n3\n4\n5\n6\n7']])).status).toBe(400)
-    await hostPost(`/dashboard/polls/${id}/scene`, [['story', '{name}, we built this.']])
-    expect(await (await get(`/p/${id}`)).text()).toContain('>We built this.<')
   })
 })
 
