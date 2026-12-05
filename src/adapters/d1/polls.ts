@@ -22,6 +22,8 @@ function mapPoll(r: Row | null): Poll | null {
     status: String(r['status']) as Poll['status'],
     bookingId: r['booking_id'] == null ? null : String(r['booking_id']),
     createdAt: Number(r['created_at']),
+    story: String(r['story'] ?? ''),
+    showGuests: Number(r['show_guests']) === 1,
   }
 }
 
@@ -36,6 +38,7 @@ function mapParticipant(r: Row): PollParticipant {
     places: JSON.parse(String(r['places_json'] ?? '[]')),
     note: String(r['note'] ?? ''),
     answeredAt: r['answered_at'] == null ? null : Number(r['answered_at']),
+    avatarKey: r['avatar_key'] == null ? null : String(r['avatar_key']),
   }
 }
 
@@ -136,6 +139,12 @@ export function createPollRepository(session: D1DatabaseSession): PollRepository
          WHERE id = ? AND status IN ('booking','open')`,
         bookingId, bookingId, pollId,
       ).run()
+    },
+    async setScene(pollId, scene, photos) {
+      await session.batch([
+        q('UPDATE polls SET story = ?, show_guests = ? WHERE id = ?', scene.story, scene.showGuests ? 1 : 0, pollId),
+        ...photos.map((p) => q('UPDATE poll_participants SET avatar_key = ? WHERE poll_id = ? AND email = ?', p.avatarKey, pollId, p.email)),
+      ])
     },
     async close(pollId) {
       return changed(`UPDATE polls SET status = 'closed' WHERE id = ? AND status = 'open'`, pollId)

@@ -30,6 +30,10 @@ export interface Poll {
   status: PollStatus
   bookingId: string | null
   createdAt: number
+  /** The opening scene's lines; empty means no scene. */
+  story: string
+  /** Whether the scene shows every guest to every guest. Off unless the host turns it on. */
+  showGuests: boolean
 }
 
 export interface PollParticipant {
@@ -42,6 +46,7 @@ export interface PollParticipant {
   places: string[]
   note: string
   answeredAt: number | null
+  avatarKey: string | null
 }
 
 export interface PollResponse {
@@ -130,6 +135,21 @@ export function readResponse(poll: Poll, form: FormData, tz: string): PollRespon
     places: poll.places.filter((p) => places.includes(p)),
     note: String(form.get('note') ?? '').trim().slice(0, 500),
   }
+}
+
+/** Photos arrive as a pile of files: each finds its person by the name or the address in the file name. */
+export function matchPhoto(fileName: string, people: PollParticipant[]): PollParticipant | null {
+  const plain = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  const file = plain(fileName.replace(/\.[^.]+$/, ''))
+  if (file === '') return null
+  const by = (test: (p: PollParticipant) => boolean) => {
+    const hits = people.filter(test)
+    return hits.length === 1 ? hits[0]! : null
+  }
+  return (
+    by((p) => plain(p.email) === file || plain(p.name) === file) ??
+    by((p) => plain(p.email.split('@')[0]!) === file || p.name.split(/\s+/).some((w) => plain(w) === file))
+  )
 }
 
 const identityPayload = (pollId: string, email: string) => `poll-identity|${pollId}|${email}`

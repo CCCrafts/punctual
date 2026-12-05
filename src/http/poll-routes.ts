@@ -21,6 +21,7 @@ import {
   MAX_POLL_PARTICIPANTS,
   MAX_POLL_PLACES,
   POLL_CODE_TTL_MS,
+  matchPhoto,
   newPollCode,
   parseInvitees,
   pollCodeHash,
@@ -104,10 +105,15 @@ export function buildPollRoutes(ports: EnginePorts): Hono<{ Bindings: Env }> {
     }
 
     const email = await identity(c, d.poll.id)
-    if (email) {
-      const mine = (await ports.repositories({ consistency: 'bookmark' }).polls.participants(d.poll.id)).find((p) => p.email === email)
-      d.email = email
-      if (mine) d.response = mine
+    const people = email || d.poll.story ? await ports.repositories({ consistency: 'bookmark' }).polls.participants(d.poll.id) : []
+    const mine = email ? people.find((p) => p.email === email) : undefined
+    if (email) d.email = email
+    if (mine) d.response = mine
+    if (d.poll.story && !mine?.answeredAt) {
+      // Only what the host chose to show: the guest, or everyone they named
+      // themselves. Never an address, never an uninvited stranger.
+      const shown = d.poll.showGuests ? people.filter((p) => p.listed).sort((a, b) => a.name.localeCompare(b.name)) : mine ? [mine] : []
+      d.scene = { name: mine?.name ?? '', faces: shown.map((p) => ({ name: p.name, avatarKey: p.avatarKey })) }
     }
     return c.html(pollPage({ ...d, saved: c.req.query('saved') === '1' }))
   })
@@ -186,10 +192,11 @@ export interface PollDashboardDeps {
   csrfRejected(c: Ctx): Response | Promise<Response>
   advanceBookmark(c: Ctx): Promise<void>
   notFound(c: Ctx): Response | Promise<Response>
+  storeUploadedImage(file: File | string | null): Promise<{ ok: true; key: string } | { ok: false; message: string }>
 }
 
 export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
-  const { ports, slots, requireSession, csrfOk, csrfRejected, advanceBookmark, notFound } = deps
+  const { ports, slots, requireSession, csrfOk, csrfRejected, advanceBookmark, notFound, storeUploadedImage } = deps
   const chrome = (c: Ctx) => ({
     brandName: ports.config.brandName,
     user: c.get('user'),
@@ -278,6 +285,8 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
       status: 'open',
       bookingId: null,
       createdAt: ports.clock.now(),
+      story: '',
+      showGuests: false,
     }
     const length = eventType.durationMinutes * 60_000
     const buckets = new Set(poll.options.flatMap((t) => intervalToBuckets(bookingFootprint(t, t + length, eventType))))
@@ -303,6 +312,33 @@ export function mountPollDashboard(app: App, deps: PollDashboardDeps): void {
     }
     await c.get('repos').polls.setTiers(poll.id, tiers)
     await advanceBookmark(c)
+    return c.redirect(`/dashboard/polls/${poll.id}`, 302)
+  })
+
+  app.post('/dashboard/polls/:id/scene', requireSession, async (c) => {
+    const form = await c.req.formData()
+    if (!(await csrfOk(c, form))) return csrfRejected(c)
+    const poll = await ownPoll(c)
+    if (!poll) return notFound(c)
+    const people = await peopleOf(c, poll)
+    const photos: Array<{ email: string; avatarKey: string }> = []
+    const problems: string[] = []
+    // One at a time: each is decoded in full, and a Worker's memory is small.
+    for (const file of form.getAll('photos').slice(0, MAX_POLL_PARTICIPANTS)) {
+      if (typeof file === 'string' || file.size === 0) continue
+      const person = matchPhoto(file.name, people)
+      if (!person) {
+        problems.push(`${file.name}: no such guest`)
+        continue
+      }
+      const stored = await storeUploadedImage(file)
+      if (stored.ok) photos.push({ email: person.email, avatarKey: stored.key })
+      else problems.push(`${file.name}: ${stored.message}`)
+    }
+    const scene = { story: String(form.get('story') ?? '').trim().slice(0, 1000), showGuests: form.get('show_guests') === '1' }
+    await c.get('repos').polls.setScene(poll.id, scene, photos)
+    await advanceBookmark(c)
+    if (problems.length > 0) return c.html(await renderPoll(c, { ...poll, ...scene }, `Saved, except: ${problems.join('; ')}`), 400)
     return c.redirect(`/dashboard/polls/${poll.id}`, 302)
   })
 

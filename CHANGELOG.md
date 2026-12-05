@@ -14,6 +14,12 @@ still change interfaces.
   attend, and book one time: everyone gets an invitation, nobody sees the
   other guests' addresses. The offered times are held until you book or close
   the poll. Migration 0018.
+- **An opening scene for a poll.** Optional: a few lines of your own story
+  play above the times in a small isometric studio where agents light up one
+  line at a time, then the guest's portrait appears. Upload guests' photos as
+  a pile of files named after them. Each guest sees only themselves unless
+  you choose to show everyone. No script, about 12 KB; reduced motion gets a
+  still picture. Migration 0019.
 - **Traffic on the Admin page.** With `CLOUDFLARE_ZONE_ID` and a token
   that can read zone analytics, admins see Cloudflare's own view of the
   last fourteen days — requests per day, top paths, countries, user agents,
